@@ -2176,3 +2176,12 @@
   font-size: 13px;
   color: var(--muted);
 }
+.paused-note {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, #fab219 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, #fab219 45%, transparent);
+  color: var(--ink);
+  font-size: 14px;
+}

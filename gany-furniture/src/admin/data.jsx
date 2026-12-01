@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../lib/api';
 import { useStore } from '../context/StoreContext';
 import { formatPrice } from '../data/products';
+import { reloadSiteConfig } from '../lib/siteConfig';
 
 const AdminContext = createContext(null);
 
@@ -197,6 +198,30 @@ export function AdminDataProvider({ token, onUnauthorized, children }) {
         replaceIn('orders', order);
         after('products', 'activity');
       },
+      /** Edit delivery details, courier tracking or private notes. */
+      updateOrder: async (id, patch) => {
+        const { order } = await call(`/orders/${id}`, { method: 'PATCH', body: patch });
+        replaceIn('orders', order);
+        after('activity');
+        return order;
+      },
+      /** Move several orders to one status. Resolves with the ones that couldn't be changed. */
+      bulkStatus: async (ids, status, note) => {
+        const { orders, failed } = await call('/orders/bulk-status', { method: 'POST', body: { ids, status, note } });
+        set('orders', orders);
+        after('products', 'activity');
+        return failed;
+      },
+
+      // Shop settings
+      getSettings: () => call('/settings'),
+      saveSettings: async (settings) => {
+        const res = await call('/settings', { method: 'PUT', body: settings });
+        reloadSiteConfig();
+        after('activity');
+        return res;
+      },
+
       loadSample: async () => {
         set('orders', (await call('/sample', { method: 'POST' })).orders);
         after('activity');

@@ -1,11 +1,15 @@
 // The server prices every order from the database, so totals can't be tampered with from the browser.
-import { FREE_SHIPPING_AT } from '../src/data/products.js';
 import { db } from './db.js';
+import { getSettings } from './settings.js';
 
-const SHIPPING_METHODS = {
-  ground: { name: 'Ground', price: 0 },
-  air: { name: 'Air', price: 1499 },
-  express: { name: 'Express', price: 2999 },
+// Prices come from Admin → Settings.
+const shippingMethods = () => {
+  const s = getSettings().shipping;
+  return {
+    ground: { name: 'Ground', price: 0 },
+    air: { name: 'Air', price: s.air },
+    express: { name: 'Express', price: s.express },
+  };
 };
 
 export const PAYMENT_METHODS = { upi: 'UPI', card: 'Card', cod: 'Pay on delivery' };
@@ -43,7 +47,7 @@ export async function applyCoupon(code, subtotal) {
  * `rows` lets callers pass pre-loaded product rows (used when generating many sample orders).
  */
 export async function priceOrder(items, methodId, couponCode, { checkStock = true, rows } = {}) {
-  const method = SHIPPING_METHODS[methodId];
+  const method = shippingMethods()[methodId];
   if (!method) throw new PricingError('Unknown shipping method');
 
   const ids = [...new Set(items.map((it) => it.id))];
@@ -76,7 +80,7 @@ export async function priceOrder(items, methodId, couponCode, { checkStock = tru
   const coupon = couponCode ? await applyCoupon(couponCode, subtotal) : null;
   const discount = coupon?.discount ?? 0;
   const taxable = subtotal - discount;
-  const shipping = methodId === 'ground' && taxable >= FREE_SHIPPING_AT ? 0 : method.price;
+  const shipping = methodId === 'ground' && taxable >= getSettings().shipping.freeShippingAt ? 0 : method.price;
   const gst = Math.round(taxable * GST_RATE);
   return { lines, subtotal, discount, coupon, shipping, gst, total: taxable + shipping + gst, method: method.name };
 }

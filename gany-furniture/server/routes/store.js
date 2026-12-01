@@ -3,7 +3,8 @@ import { asyncRouter } from '../http.js';
 import { optionalAuth, requireAuth } from '../auth.js';
 import { notifyAdmins } from '../events.js';
 import { PAYMENT_METHODS, PricingError, applyCoupon, priceOrder } from '../pricing.js';
-import { COD_LIMIT, deliveryInfo } from '../delivery.js';
+import { deliveryInfo } from '../delivery.js';
+import { getSettings, publicSettings } from '../settings.js';
 import { mailEnabled, newOrderAlertEmail, orderConfirmationEmail, sendMail, siteUrl } from '../mail.js';
 import {
   PAYMENT_WINDOW_MIN,
@@ -22,7 +23,7 @@ const router = asyncRouter();
 
 /** What the storefront needs to know about how this server is set up. */
 router.get('/config', (_req, res) =>
-  res.json({ payments: paymentsEnabled ? { provider: 'razorpay', keyId: razorpayKeyId } : null, email: mailEnabled }),
+  res.json({ payments: paymentsEnabled ? { provider: 'razorpay', keyId: razorpayKeyId } : null, email: mailEnabled, ...publicSettings() }),
 );
 
 /** Delivery dates, coverage and Pay-on-delivery availability for a PIN code. */
@@ -69,6 +70,8 @@ async function markPaid(orderId, paymentId, req) {
 /** Place an order. Works for guests; linked to the account (and optionally saves the address) when logged in. */
 router.post('/orders', optionalAuth, body(orderSchema), async (req, res) => {
   const { customer, items, method, payment, coupon, saveAddress } = req.body;
+  const settings = getSettings();
+  if (settings.orders.paused) return res.status(503).json({ error: settings.orders.message || 'We are not taking orders right now.' });
   let priced;
   try {
     priced = await priceOrder(items, method, coupon || null);
@@ -86,8 +89,11 @@ router.post('/orders', optionalAuth, body(orderSchema), async (req, res) => {
   if (payment === 'cod' && !delivery.cod) {
     return res.status(400).json({ error: `Pay on delivery isn't available for PIN ${customer.zip}. Please pay online.`, field: 'payment' });
   }
-  if (payment === 'cod' && priced.total > COD_LIMIT) {
-    return res.status(400).json({ error: 'Orders over ₹1,00,000 need to be paid online.', field: 'payment' });
+  if (payment === 'cod' && priced.total > settings.codLimit) {
+    return res.status(400).json({
+      error: `Orders over ₹${settings.codLimit.toLocaleString('en-IN')} need to be paid online.`,
+      field: 'payment',
+    });
   }
   const online = payment !== 'cod' && paymentsEnabled;
 

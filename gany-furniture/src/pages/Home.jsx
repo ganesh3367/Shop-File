@@ -7,6 +7,7 @@ import { useCatalog } from '../context/CatalogContext';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
 import { Counter, ImageReveal, Magnetic, Page, Reveal, SplitText, ease } from '../components/motion';
+import { useSiteConfig } from '../lib/siteConfig';
 
 export default function Home({ ready }) {
   return (
@@ -523,8 +524,9 @@ function Bestsellers() {
 }
 
 function Promise() {
+  const { shipping } = useSiteConfig();
   const items = [
-    { icon: Truck, t: 'White-glove delivery', d: 'Free over ₹50,000. Assembled and placed in your room.' },
+    { icon: Truck, t: 'White-glove delivery', d: `Free over ${formatPrice(shipping.freeShippingAt)}. Assembled and placed in your room.` },
     { icon: ShieldCheck, t: '10-year warranty', d: 'Every frame we build is guaranteed for a decade.' },
     { icon: Ruler, t: 'Made to measure', d: 'Custom sizes and fabrics, made in our Pune workshop.' },
     { icon: Leaf, t: 'Responsibly sourced', d: 'FSC-certified timber and low-VOC natural finishes.' },

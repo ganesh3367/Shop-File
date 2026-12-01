@@ -1,3 +1,5 @@
+import { getSettings } from './settings.js';
+
 // Delivery coverage by PIN code: where we deliver, how fast, and whether Pay on delivery is offered.
 // Edit ZONES to match your real courier coverage. The first matching zone wins.
 
@@ -33,8 +35,6 @@ const ZONES = [
   },
 ];
 
-/** Orders above this are prepaid only: couriers won't carry that much cash. */
-export const COD_LIMIT = 100000;
 
 const zoneFor = (pin) =>
   ZONES.map((z) => ({ z, len: Math.max(0, ...z.prefixes.filter((p) => pin.startsWith(p)).map((p) => p.length)) }))
@@ -86,5 +86,5 @@ export async function deliveryInfo(pin, { withPlace = true } = {}) {
   const methods = Object.fromEntries(
     Object.entries(zone.days).map(([id, [min, max]]) => [id, { minDays: min, maxDays: max, from: addBusinessDays(min), to: addBusinessDays(max) }]),
   );
-  return { pin, serviceable: true, zone: zone.id, zoneLabel: zone.label, place: place || null, cod: zone.cod, codLimit: COD_LIMIT, methods };
+  return { pin, serviceable: true, zone: zone.id, zoneLabel: zone.label, place: place || null, cod: zone.cod, codLimit: getSettings().codLimit, methods };
 }

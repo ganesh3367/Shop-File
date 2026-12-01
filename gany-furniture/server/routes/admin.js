@@ -24,7 +24,9 @@ import { bus } from '../events.js';
 import { imageUpload, modelUpload, saveUpload } from '../uploads.js';
 import {
   body,
+  bulkStatusSchema,
   couponSchema,
+  orderEditSchema,
   productSchema,
   readSchema,
   returnDecisionSchema,
@@ -32,7 +34,17 @@ import {
   statusSchema,
   stockSchema,
 } from '../validate.js';
-import { NOTIFY_STATUSES, orderStatusEmail, sendMail, siteUrl } from '../mail.js';
+import { NOTIFY_STATUSES, mailEnabled, orderStatusEmail, sendMail, siteUrl } from '../mail.js';
+import { getSettings, saveSettings, settingsSchema } from '../settings.js';
+import { paymentsEnabled, razorpayKeyId, webhooksEnabled } from '../payments.js';
+
+/** Which outside services are switched on, for the Settings page. Never includes the secrets themselves. */
+const integrations = () => ({
+  email: { on: mailEnabled, from: mailEnabled ? process.env.MAIL_FROM || 'onboarding@resend.dev' : null },
+  payments: { on: paymentsEnabled, mode: !paymentsEnabled ? null : razorpayKeyId.startsWith('rzp_live_') ? 'live' : 'test', webhook: webhooksEnabled },
+  database: process.env.TURSO_DATABASE_URL ? 'Turso' : 'Local file',
+  siteUrl: process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || null,
+});
 import { makeSampleOrders } from '../sample.js';
 import { reviewFromRow } from './catalog.js';
 import { createResetLink } from './auth.js';
@@ -70,38 +82,100 @@ router.get('/events', (req, res) => {
 router.get('/orders', async (_req, res) => res.json({ orders: await allOrders() }));
 
 router.get('/orders/:id', async (req, res) => {
-  const order = await getOrder(req.params.id);
+  const order = await getOrder(req.params.id, { admin: true });
   if (!order) return res.status(404).json({ error: 'Order not found' });
   res.json({ order });
 });
 
-/** Change status. Cancelling returns stock to the shelf; reopening a cancelled order takes it again. */
+/**
+ * Move one order to a new status. Cancelling returns stock to the shelf; reopening a cancelled order takes it again.
+ * Emails the customer for statuses they care about. Throws StockError if a reopen can't be fulfilled.
+ */
+async function changeStatus(req, id, next, note) {
+  const order = await db.get('SELECT * FROM orders WHERE id = ?', id);
+  if (!order) return null;
+  if (order.status === next) return getOrder(id, { admin: true });
+  await withTx(async (tx) => {
+    if (!order.demo) {
+      if (next === 'Cancelled') await restock(tx, order.id);
+      else if (order.status === 'Cancelled') await unrestock(tx, order.id);
+    }
+    await tx.run('UPDATE orders SET status = ? WHERE id = ?', next, order.id);
+    await addOrderEvent(tx, order.id, next, note || null);
+    await logActivity(req.user, `Changed order status ${order.status} → ${next}`, 'order', order.id, note ?? '', tx);
+  });
+  const updated = await getOrder(order.id, { admin: true });
+  // Let the customer know (not for sample orders, and not for orders that were never paid for).
+  if (!order.demo && order.payment_status !== 'awaiting' && NOTIFY_STATUSES.includes(next)) {
+    sendMail(orderStatusEmail(updated, next, note, siteUrl(req)));
+  }
+  return updated;
+}
+
 router.patch('/orders/:id/status', body(statusSchema), async (req, res) => {
-  const order = await db.get('SELECT * FROM orders WHERE id = ?', req.params.id);
-  if (!order) return res.status(404).json({ error: 'Order not found' });
-  const next = req.body.status;
-  if (order.status !== next) {
+  try {
+    const order = await changeStatus(req, req.params.id, req.body.status, req.body.note);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    res.json({ order });
+  } catch (err) {
+    if (err instanceof StockError) return res.status(409).json({ error: err.message });
+    throw err;
+  }
+});
+
+/** Change many orders at once (e.g. "mark these 12 as Shipped"). Reports any that couldn't be changed. */
+router.post('/orders/bulk-status', body(bulkStatusSchema), async (req, res) => {
+  const failed = [];
+  for (const id of req.body.ids) {
     try {
-      await withTx(async (tx) => {
-        if (!order.demo) {
-          if (next === 'Cancelled') await restock(tx, order.id);
-          else if (order.status === 'Cancelled') await unrestock(tx, order.id);
-        }
-        await tx.run('UPDATE orders SET status = ? WHERE id = ?', next, order.id);
-        await addOrderEvent(tx, order.id, next, req.body.note || null);
-        await logActivity(req.user, `Changed order status ${order.status} → ${next}`, 'order', order.id, req.body.note ?? '', tx);
-      });
+      if (!(await changeStatus(req, id, req.body.status, req.body.note))) failed.push({ id, error: 'Not found' });
     } catch (err) {
-      if (err instanceof StockError) return res.status(409).json({ error: err.message });
-      throw err;
+      if (!(err instanceof StockError)) throw err;
+      failed.push({ id, error: err.message });
     }
   }
-  const updated = await getOrder(order.id);
-  // Let the customer know (not for sample orders, and not for orders that were never paid for).
-  if (order.status !== next && !order.demo && order.payment_status !== 'awaiting' && NOTIFY_STATUSES.includes(next)) {
-    sendMail(orderStatusEmail(updated, next, req.body.note, siteUrl(req)));
+  res.json({ orders: await allOrders(), failed });
+});
+
+/** Edit an order's delivery details, courier tracking and private notes. */
+router.patch('/orders/:id', body(orderEditSchema), async (req, res) => {
+  const order = await db.get('SELECT * FROM orders WHERE id = ?', req.params.id);
+  if (!order) return res.status(404).json({ error: 'Order not found' });
+  const { customer, tracking, adminNotes } = req.body;
+  const sets = [];
+  const args = [];
+  const changed = [];
+  if (customer) {
+    for (const [k, v] of Object.entries(customer)) {
+      if (order[k] !== v) changed.push(k);
+      sets.push(`${k} = ?`);
+      args.push(v);
+    }
   }
-  res.json({ order: updated });
+  if (tracking) {
+    sets.push('tracking_carrier = ?', 'tracking_number = ?', 'tracking_url = ?');
+    args.push(tracking.carrier || null, tracking.number || null, tracking.url || null);
+    if ((order.tracking_number ?? '') !== tracking.number || (order.tracking_carrier ?? '') !== tracking.carrier) changed.push('tracking');
+  }
+  if (adminNotes !== undefined) {
+    sets.push('admin_notes = ?');
+    args.push(adminNotes);
+    if (order.admin_notes !== adminNotes) changed.push('notes');
+  }
+  if (sets.length) await db.run(`UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...args, order.id);
+  if (changed.length) await logActivity(req.user, 'Edited order', 'order', order.id, `Changed ${[...new Set(changed)].join(', ')}`);
+  res.json({ order: await getOrder(order.id, { admin: true }) });
+});
+
+// ---------------------------------------------------------------------------
+// Shop settings
+// ---------------------------------------------------------------------------
+router.get('/settings', (_req, res) => res.json({ settings: getSettings(), integrations: integrations() }));
+
+router.put('/settings', body(settingsSchema), async (req, res) => {
+  const settings = await saveSettings(req.body);
+  await logActivity(req.user, 'Updated shop settings', 'settings', null);
+  res.json({ settings, integrations: integrations() });
 });
 
 /** Sample data for demos: flagged demo = 1 so it can be removed cleanly. Doesn't touch real stock. */
@@ -157,7 +231,7 @@ router.patch('/returns/:id', body(returnDecisionSchema), async (req, res) => {
     await addOrderEvent(tx, ret.order_id, `Return ${next.toLowerCase()}`, req.body.adminNote || null);
     await logActivity(req.user, `Marked return ${next.toLowerCase()}`, 'return', ret.order_id, req.body.adminNote, tx);
   });
-  res.json({ returns: await listReturns(), order: await getOrder(ret.order_id) });
+  res.json({ returns: await listReturns(), order: await getOrder(ret.order_id, { admin: true }) });
 });
 
 // ---------------------------------------------------------------------------

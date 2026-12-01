@@ -4,7 +4,7 @@ import { Printer } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { adminToken, api } from '../lib/api';
 import { formatPrice } from '../data/products';
-import { BUSINESS } from '../data/business';
+import { useSiteConfig } from '../lib/siteConfig';
 import '../styles/print.css';
 
 const fmt = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -23,6 +23,9 @@ export default function PrintDoc() {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
 
+  // Seller details come from Admin → Settings.
+  const { business: BUSINESS, loaded: siteLoaded } = useSiteConfig();
+
   useEffect(() => {
     const path = asAdmin ? `/admin/orders/${id}` : `/orders/${id}`;
     const auth = asAdmin ? adminToken.get() : token;
@@ -36,7 +39,7 @@ export default function PrintDoc() {
   }, [id, asAdmin, token, kind]);
 
   if (error) return <div className="doc-page doc-page--msg">{error}</div>;
-  if (!order) return <div className="doc-page doc-page--msg">Loading…</div>;
+  if (!order || !siteLoaded) return <div className="doc-page doc-page--msg">Loading…</div>;
 
   const slip = kind === 'slip';
   const c = order.customer;

@@ -889,3 +889,17 @@
     display: none;
   }
 }
+.tracking-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.tracking-card > svg {
+  color: var(--olive);
+}
+.tracking-card > span {
+  flex: 1;
+  min-width: 200px;
+}

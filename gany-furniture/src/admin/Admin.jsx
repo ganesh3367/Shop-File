@@ -15,6 +15,7 @@ import {
   Moon,
   Package,
   RotateCcw,
+  Settings as SettingsIcon,
   Star,
   Sun,
   Ticket,
@@ -35,6 +36,7 @@ import Reviews from './Reviews';
 import Coupons from './Coupons';
 import ActivityLog from './Activity';
 import CustomerProfile from './CustomerProfile';
+import Settings from './Settings';
 import '../styles/admin.css';
 
 export default function Admin() {
@@ -158,6 +160,7 @@ function AdminLayout({ onLogout }) {
         { to: '/admin/activity', label: 'Activity log', icon: ActivityIcon },
       ],
     ],
+    ['Shop', [{ to: '/admin/settings', label: 'Settings', icon: SettingsIcon }]],
   ];
 
   return (
@@ -263,6 +266,7 @@ function AdminLayout({ onLogout }) {
                 <Route path="/admin/customers/:email" element={<CustomerProfile />} />
                 <Route path="/admin/messages" element={<Messages />} />
                 <Route path="/admin/activity" element={<ActivityLog />} />
+                <Route path="/admin/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/admin" replace />} />
               </Routes>
             )}

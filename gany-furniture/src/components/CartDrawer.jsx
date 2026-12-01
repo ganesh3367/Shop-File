@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Minus, Plus, ShoppingBag, Trash2, Truck, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { FREE_SHIPPING_AT, formatPrice, sized } from '../data/products';
+import { formatPrice, sized } from '../data/products';
+import { useSiteConfig } from '../lib/siteConfig';
 import { useScrollLock } from '../hooks/useLenis';
 import { ease } from './motion';
 
@@ -18,8 +19,9 @@ export default function CartDrawer() {
     return () => window.removeEventListener('keydown', onKey);
   }, [setCartOpen]);
 
-  const remaining = Math.max(0, FREE_SHIPPING_AT - subtotal);
-  const progress = Math.min(1, subtotal / FREE_SHIPPING_AT);
+  const freeAt = useSiteConfig().shipping.freeShippingAt;
+  const remaining = Math.max(0, freeAt - subtotal);
+  const progress = freeAt > 0 ? Math.min(1, subtotal / freeAt) : 1;
 
   return (
     <AnimatePresence>

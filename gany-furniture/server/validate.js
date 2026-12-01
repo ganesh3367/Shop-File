@@ -96,6 +96,30 @@ export const statusSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
 export const readSchema = z.object({ read: z.boolean() });
+export const bulkStatusSchema = z.object({
+  ids: z.array(z.string().min(1).max(40)).min(1, 'Select at least one order').max(200),
+  status: statusSchema.shape.status,
+  note: z.string().trim().max(200).optional(),
+});
+export const orderEditSchema = z.object({
+  customer: z
+    .object({ ...addressFields, email, notes: z.string().trim().max(500).optional().default('') })
+    .optional(),
+  tracking: z
+    .object({
+      carrier: z.string().trim().max(60).optional().default(''),
+      number: z.string().trim().max(80).optional().default(''),
+      url: z
+        .string()
+        .trim()
+        .max(400)
+        .regex(/^$|^https?:\/\//, 'Tracking link must start with https://')
+        .optional()
+        .default(''),
+    })
+    .optional(),
+  adminNotes: z.string().trim().max(2000).optional(),
+});
 
 const slug = z
   .string()

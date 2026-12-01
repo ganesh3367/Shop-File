@@ -20,6 +20,7 @@ import { formatPrice, sized } from '../data/products';
 import { useCatalog } from '../context/CatalogContext';
 import { api } from '../lib/api';
 import { arrivalRange } from '../lib/delivery';
+import { shortRupees, useSiteConfig } from '../lib/siteConfig';
 import { ModelViewer3D, Reviews, Together } from '../components/ProductExtras';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
@@ -37,6 +38,7 @@ export default function Product() {
 
 function ProductView({ product }) {
   const { addToCart, toggleWishlist, isWished, toast } = useStore();
+  const siteConfig = useSiteConfig();
   const { products: PRODUCTS } = useCatalog();
   const [extras, setExtras] = useState({ reviews: [], together: [] });
   const [view, setView] = useState('photo');
@@ -153,7 +155,7 @@ function ProductView({ product }) {
       t: 'Delivery & returns',
       body: (
         <p>
-          Free white-glove delivery on orders over ₹50,000. Unused items in their original packaging can be returned within 30 days.{' '}
+          Free white-glove delivery on orders over {formatPrice(siteConfig.shipping.freeShippingAt)}. Unused items in their original packaging can be returned within 30 days.{' '}
           <Link to="/returns">Read the full policy →</Link>
         </p>
       ),
@@ -327,7 +329,7 @@ function ProductView({ product }) {
             </AnimatePresence>,
             <ul key="perks" className="perks">
               <li>
-                <Truck size={16} /> Free delivery over ₹50k
+                <Truck size={16} /> Free delivery over {shortRupees(siteConfig.shipping.freeShippingAt)}
               </li>
               <li>
                 <RotateCcw size={16} /> 30-day returns

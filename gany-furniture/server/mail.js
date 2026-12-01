@@ -1,4 +1,4 @@
-import { BUSINESS } from '../src/data/business.js';
+import { getSettings } from './settings.js';
 
 // Transactional email through Resend (resend.com, free tier: 3,000 emails/month).
 // Set RESEND_API_KEY and MAIL_FROM to turn it on. Without them, emails are only logged, so the site still works.
@@ -61,7 +61,7 @@ function layout({ preheader, heading, body, cta }) {
 ${body}
 ${cta ? `<p style="margin:28px 0 4px"><a href="${esc(cta.url)}" style="display:inline-block;background:#1c1a17;color:#fbf9f5;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;font-size:14px">${esc(cta.label)}</a></p>` : ''}
 </td></tr>
-<tr><td style="padding:18px 28px;border-top:1px solid #e6dfd3;font-size:12px;color:#635c53">Gany's Furniture · Handcrafted in Pune · Questions? Call ${esc(BUSINESS.phone)}</td></tr>
+<tr><td style="padding:18px 28px;border-top:1px solid #e6dfd3;font-size:12px;color:#635c53">${esc(getSettings().business.name)} · Questions? Call ${esc(getSettings().business.phone)}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -114,6 +114,13 @@ const STATUS_COPY = {
 };
 export const NOTIFY_STATUSES = Object.keys(STATUS_COPY);
 
+const trackingBlock = (t) =>
+  p(
+    `<strong>Tracking</strong><br>${esc(t.carrier || 'Courier')}${t.number ? ` · ${esc(t.number)}` : ''}${
+      t.url ? `<br><a href="${esc(t.url)}" style="color:#b5562f">Track your parcel</a>` : ''
+    }`,
+  );
+
 /** Sent when an admin moves an order to a customer-relevant status. */
 export function orderStatusEmail(order, status, note, base) {
   const [phrase, detail] = STATUS_COPY[status];
@@ -123,7 +130,11 @@ export function orderStatusEmail(order, status, note, base) {
     html: layout({
       preheader: `Order ${order.id} ${phrase}.`,
       heading: `Your order ${phrase}.`,
-      body: p(`Order <strong>${esc(order.id)}</strong>`) + p(detail) + (note ? p(`<em>${esc(note)}</em>`) : ''),
+      body:
+        p(`Order <strong>${esc(order.id)}</strong>`) +
+        p(detail) +
+        (note ? p(`<em>${esc(note)}</em>`) : '') +
+        (status === 'Shipped' && order.tracking ? trackingBlock(order.tracking) : ''),
       cta: order.userId ? { label: 'View your order', url: `${base}/account/orders/${order.id}` } : null,
     }),
     text: `Order ${order.id} ${phrase}. ${detail}${note ? ` ${note}` : ''}`,

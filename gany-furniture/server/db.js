@@ -143,7 +143,11 @@ const SCHEMA = `
     payment_status TEXT NOT NULL DEFAULT 'unpaid',
     rzp_order_id   TEXT,
     rzp_payment_id TEXT,
-    paid_at        TEXT
+    paid_at        TEXT,
+    tracking_carrier TEXT,
+    tracking_number  TEXT,
+    tracking_url     TEXT,
+    admin_notes      TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX IF NOT EXISTS orders_created ON orders(created_at);
   CREATE INDEX IF NOT EXISTS orders_user ON orders(user_id);
@@ -296,7 +300,9 @@ export async function initDb() {
     await client.execute("ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'unpaid'");
     await client.execute("UPDATE orders SET payment_status = 'cod' WHERE payment = 'Pay on delivery'");
   }
-  for (const col of ['rzp_order_id', 'rzp_payment_id', 'paid_at']) {
+  await client.execute("UPDATE orders SET payment_status = 'paid' WHERE demo = 1 AND payment_status = 'unpaid'");
+  if (!(await hasColumn('orders', 'admin_notes'))) await client.execute("ALTER TABLE orders ADD COLUMN admin_notes TEXT NOT NULL DEFAULT ''");
+  for (const col of ['rzp_order_id', 'rzp_payment_id', 'paid_at', 'tracking_carrier', 'tracking_number', 'tracking_url']) {
     if (!(await hasColumn('orders', col))) await client.execute(`ALTER TABLE orders ADD COLUMN ${col} TEXT`);
   }
 
@@ -443,8 +449,11 @@ export const returnFromRow = (r) => ({
   updatedAt: r.updated_at,
 });
 
-/** Shape DB order rows (+ items, events, latest return) the way the frontend expects. Three queries in total. */
-export async function hydrateOrders(rows) {
+/**
+ * Shape DB order rows (+ items, events, latest return) the way the frontend expects. Three queries in total.
+ * `admin` adds fields only staff may see (private notes).
+ */
+export async function hydrateOrders(rows, { admin = false } = {}) {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const marks = ids.map(() => '?').join(',');
@@ -503,12 +512,14 @@ export async function hydrateOrders(rows) {
       payment: o.payment,
       paymentStatus: o.payment_status,
       paidAt: o.paid_at,
+      tracking: o.tracking_number || o.tracking_carrier ? { carrier: o.tracking_carrier, number: o.tracking_number, url: o.tracking_url } : null,
+      ...(admin && { adminNotes: o.admin_notes ?? '' }),
     };
   });
 }
 
-export const getOrder = async (id) => (await hydrateOrders(await db.all('SELECT * FROM orders WHERE id = ?', id)))[0] ?? null;
-export const allOrders = async () => hydrateOrders(await db.all('SELECT * FROM orders ORDER BY created_at DESC'));
+export const getOrder = async (id, opts) => (await hydrateOrders(await db.all('SELECT * FROM orders WHERE id = ?', id), opts))[0] ?? null;
+export const allOrders = async () => hydrateOrders(await db.all('SELECT * FROM orders ORDER BY created_at DESC'), { admin: true });
 
 export class StockError extends Error {}
 
@@ -547,7 +558,8 @@ function orderStatements(o) {
       o.total,
       o.demo ?? 0,
       o.created_at,
-      o.payment_status ?? (o.payment === 'Pay on delivery' ? 'cod' : 'unpaid'),
+      // Sample orders pretend online payments went through.
+      o.payment_status ?? (o.payment === 'Pay on delivery' ? 'cod' : o.demo ? 'paid' : 'unpaid'),
     ],
     ...o.items.map((it) => [ITEM_SQL, o.id, it.product_id, it.name, it.category, it.image, it.price, it.qty, it.color, it.material]),
     ['INSERT INTO order_events (order_id, status, note, created_at) VALUES (?, ?, NULL, ?)', o.id, o.status, o.created_at],

@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, CreditCard, Package, RotateCcw, Ruler, Search } from 'lucide-react';
 import { Page, Reveal, SplitText, ease } from '../components/motion';
 
+import { useSiteConfig } from '../lib/siteConfig';
+import { formatPrice } from '../data/products';
 const TOPICS = [
   { id: 'orders', label: 'Orders & delivery', icon: Package },
   { id: 'returns', label: 'Returns', icon: RotateCcw },
@@ -11,7 +13,7 @@ const TOPICS = [
   { id: 'products', label: 'Products & care', icon: Ruler },
 ];
 
-const FAQ = [
+const FAQ_TEXT = [
   {
     topic: 'orders',
     q: 'How long does delivery take?',
@@ -20,7 +22,7 @@ const FAQ = [
   {
     topic: 'orders',
     q: 'Is delivery free?',
-    a: 'Yes. Ground delivery is free on orders over ₹50,000, including white-glove assembly and packaging removal.',
+    a: 'Yes. Ground delivery is free on orders over {free}, including white-glove assembly and packaging removal.',
   },
   {
     topic: 'orders',
@@ -45,7 +47,7 @@ const FAQ = [
   {
     topic: 'payments',
     q: 'Which payment methods do you accept?',
-    a: 'UPI, all major credit and debit cards, net banking and pay-on-delivery for orders under ₹1,00,000.',
+    a: 'UPI, all major credit and debit cards, net banking and pay-on-delivery for orders up to {cod}.',
   },
   { topic: 'payments', q: 'Do you offer EMI?', a: 'Yes. 0% EMI for 6 months is available on most cards for orders over ₹10,000.' },
   {
@@ -71,6 +73,12 @@ const FAQ = [
 ];
 
 export default function Help() {
+  const { shipping, codLimit } = useSiteConfig();
+  // A few answers quote amounts the owner sets in Admin → Settings.
+  const FAQ = useMemo(
+    () => FAQ_TEXT.map((f) => ({ ...f, a: f.a.replace('{free}', formatPrice(shipping.freeShippingAt)).replace('{cod}', formatPrice(codLimit)) })),
+    [shipping.freeShippingAt, codLimit],
+  );
   const [q, setQ] = useState('');
   const [topic, setTopic] = useState(null);
   const [open, setOpen] = useState(null);
@@ -78,7 +86,7 @@ export default function Help() {
   const list = useMemo(() => {
     const query = q.toLowerCase().trim();
     return FAQ.filter((f) => (!topic || f.topic === topic) && (!query || `${f.q} ${f.a}`.toLowerCase().includes(query)));
-  }, [q, topic]);
+  }, [q, topic, FAQ]);
 
   const highlight = (text) => {
     if (!q.trim()) return text;

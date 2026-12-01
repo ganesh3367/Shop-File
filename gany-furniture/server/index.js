@@ -7,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import swaggerUi from 'swagger-ui-express';
 import { db, initDb } from './db.js';
+import { loadSettings } from './settings.js';
 import { serveUpload } from './uploads.js';
 import { openapi } from './openapi.js';
 import authRoutes from './routes/auth.js';
@@ -110,6 +111,7 @@ app.use((err, _req, res, _next) => {
 
 // Connect to (and if needed set up) the database before accepting requests.
 initDb()
+  .then(loadSettings)
   .then(() => {
     app.listen(PORT, () => console.log(`[api] listening on http://localhost:${PORT}`));
     console.log(`[setup] Email: ${mailEnabled ? 'on (Resend)' : 'off, set RESEND_API_KEY'} · Payments: ${paymentsEnabled ? 'on (Razorpay)' : 'off, set RAZORPAY_KEY_ID/SECRET'}`);

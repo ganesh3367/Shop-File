@@ -6,7 +6,8 @@ import { useStore } from '../context/StoreContext';
 import { api } from '../lib/api';
 import { payWithRazorpay } from '../lib/razorpay';
 import { arrivalRange } from '../lib/delivery';
-import { FREE_SHIPPING_AT, formatPrice, sized } from '../data/products';
+import { formatPrice, sized } from '../data/products';
+import { useSiteConfig } from '../lib/siteConfig';
 import { Page, ease } from '../components/motion';
 
 const STEPS = ['Shipping', 'Delivery', 'Payment'];
@@ -72,15 +73,10 @@ export default function Checkout() {
   const [codeInput, setCodeInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [checkingCode, setCheckingCode] = useState(false);
-  const [config, setConfig] = useState(null); // { payments: { keyId } | null }
+  const config = useSiteConfig();
   const [delivery, setDelivery] = useState(null); // delivery rules for the entered PIN code
   const [awaiting, setAwaiting] = useState(null); // an order placed but not yet paid for
 
-  useEffect(() => {
-    api('/config')
-      .then(setConfig)
-      .catch(() => {});
-  }, []);
 
   // Look up the PIN code: delivery dates, coverage, Pay on delivery, and the city/state to fill in.
   useEffect(() => {
@@ -119,13 +115,15 @@ export default function Checkout() {
   // Mirrors the server's maths (GST on the discounted amount); the server's figures are what's charged.
   const discount = coupon?.discount ?? 0;
   const taxable = subtotal - discount;
-  const ship = METHODS.find((m) => m.id === method);
-  const shipping = taxable >= FREE_SHIPPING_AT && method === 'ground' ? 0 : ship.price;
+  const freeAt = config.shipping.freeShippingAt;
+  const methods = METHODS.map((m) => (m.id === 'ground' ? m : { ...m, price: config.shipping[m.id] ?? m.price }));
+  const ship = methods.find((m) => m.id === method);
+  const shipping = taxable >= freeAt && method === 'ground' ? 0 : ship.price;
   const gst = Math.round(taxable * 0.18);
   const total = taxable + shipping + gst;
 
   const methodAvailable = (id) => !delivery?.serviceable || !!delivery.methods[id];
-  const codBlocked = delivery?.serviceable && !delivery.cod ? `Not available for PIN ${delivery.pin}` : total > (delivery?.codLimit ?? 100000) ? 'For orders up to ₹1,00,000' : null;
+  const codBlocked = delivery?.serviceable && !delivery.cod ? `Not available for PIN ${delivery.pin}` : total > config.codLimit ? `For orders up to ${formatPrice(config.codLimit)}` : null;
 
   // Keep choices valid when the PIN code or total changes.
   useEffect(() => {
@@ -226,7 +224,7 @@ export default function Checkout() {
       signedIn: !!token,
       paymentStatus: saved.paymentStatus,
       payment: saved.payment,
-      emailed: !!config?.email,
+      emailed: !!config.email,
     });
     clearCart();
     // Confirmation renders on the same route, so reset scroll ourselves.
@@ -392,9 +390,9 @@ export default function Checkout() {
 
                 {step === 1 && (
                   <div className="radio-cards">
-                    {METHODS.map((m) => {
+                    {methods.map((m) => {
                       const Icon = m.icon;
-                      const free = m.id === 'ground' && taxable >= FREE_SHIPPING_AT;
+                      const free = m.id === 'ground' && taxable >= freeAt;
                       const eta = delivery?.serviceable ? delivery.methods[m.id] : null;
                       const off = !methodAvailable(m.id);
                       return (
@@ -448,7 +446,7 @@ export default function Checkout() {
                       <Lock size={14} />{' '}
                       {payment === 'cod'
                         ? 'Pay by cash or UPI when your order arrives.'
-                        : config?.payments
+                        : config.payments
                           ? 'Secure payment by Razorpay: UPI, cards, netbanking and wallets.'
                           : 'Online payments are not switched on yet. Your order is recorded and we will contact you to pay.'}
                     </p>
@@ -458,18 +456,23 @@ export default function Checkout() {
             </AnimatePresence>
           </div>
 
+          {config.orders.paused && (
+            <p className="paused-note" role="status">
+              {config.orders.message || "We're not taking orders right now. Please check back soon."}
+            </p>
+          )}
           <div className="checkout__nav">
             {step > 0 && (
               <button className="btn btn--ghost" onClick={() => go(step - 1)}>
                 Back
               </button>
             )}
-            <button className="btn btn--accent btn--grow" onClick={next} disabled={placing}>
+            <button className="btn btn--accent btn--grow" onClick={next} disabled={placing || (step === 2 && config.orders.paused)}>
               {placing ? (
                 <span className="spinner" />
               ) : step < 2 ? (
                 `Continue to ${STEPS[step + 1].toLowerCase()}`
-              ) : payment !== 'cod' && config?.payments ? (
+              ) : payment !== 'cod' && config.payments ? (
                 `Pay ${formatPrice(total)}`
               ) : (
                 `Place order · ${formatPrice(total)}`

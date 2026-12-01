@@ -11,6 +11,7 @@ import Toasts from './components/Toasts';
 import ScrollProgress from './components/ScrollProgress';
 import Cursor from './components/Cursor';
 import PageTitle from './components/PageTitle';
+import AnnouncementBar from './components/AnnouncementBar';
 import Home from './pages/Home';
 import Shop from './pages/Shop';
 import Product from './pages/Product';
@@ -87,6 +88,7 @@ export default function App() {
       <AnimatePresence>{loading && <Preloader onDone={finishIntro} />}</AnimatePresence>
       <Cursor />
       <PageTitle />
+      <AnnouncementBar />
       <ScrollProgress />
       <Navbar />
       <CartDrawer />

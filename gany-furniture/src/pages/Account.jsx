@@ -423,6 +423,26 @@ function TrackingView({ order, onChange }) {
         </ol>
       )}
 
+      {order.tracking && !cancelled && (
+        <div className="notice-card tracking-card">
+          <Truck size={20} />
+          <span>
+            Shipped with <strong>{order.tracking.carrier || 'our courier'}</strong>
+            {order.tracking.number && (
+              <>
+                {' '}
+                · Tracking number <strong>{order.tracking.number}</strong>
+              </>
+            )}
+          </span>
+          {order.tracking.url && (
+            <a href={order.tracking.url} target="_blank" rel="noreferrer" className="btn btn--dark btn--sm">
+              Track parcel
+            </a>
+          )}
+        </div>
+      )}
+
       <div className="track__grid">
         <section className="panel-soft">
           <h3>Items</h3>

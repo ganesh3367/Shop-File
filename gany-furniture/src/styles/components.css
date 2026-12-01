@@ -1293,3 +1293,55 @@
 .field textarea:focus-visible {
   outline: none;
 }
+
+/* ==========================================================================
+   Announcement bar (Admin → Settings)
+   ========================================================================== */
+html.has-announce {
+  --nav-h: 112px;
+}
+html.has-announce .nav {
+  top: 48px;
+}
+.announce {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 36px;
+  z-index: 101;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 44px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.announce__msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: inherit;
+}
+.announce__msg span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+a.announce__msg:hover span {
+  text-decoration: underline;
+}
+.announce__close {
+  position: absolute;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: inherit;
+}
+.announce__close:hover {
+  background: color-mix(in srgb, var(--accent-ink) 18%, transparent);
+}
