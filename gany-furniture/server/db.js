@@ -138,7 +138,12 @@ const SCHEMA = `
     gst         INTEGER NOT NULL,
     total       INTEGER NOT NULL,
     demo        INTEGER NOT NULL DEFAULT 0,
-    created_at  TEXT NOT NULL
+    created_at  TEXT NOT NULL,
+    -- awaiting: online payment not finished yet · paid · cod: collect on delivery · unpaid: recorded without a gateway
+    payment_status TEXT NOT NULL DEFAULT 'unpaid',
+    rzp_order_id   TEXT,
+    rzp_payment_id TEXT,
+    paid_at        TEXT
   );
   CREATE INDEX IF NOT EXISTS orders_created ON orders(created_at);
   CREATE INDEX IF NOT EXISTS orders_user ON orders(user_id);
@@ -287,6 +292,13 @@ export async function initDb() {
   if (!(await hasColumn('orders', 'discount'))) await client.execute('ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0');
   if (!(await hasColumn('orders', 'coupon_code'))) await client.execute('ALTER TABLE orders ADD COLUMN coupon_code TEXT');
   if (!(await hasColumn('order_events', 'note'))) await client.execute('ALTER TABLE order_events ADD COLUMN note TEXT');
+  if (!(await hasColumn('orders', 'payment_status'))) {
+    await client.execute("ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'unpaid'");
+    await client.execute("UPDATE orders SET payment_status = 'cod' WHERE payment = 'Pay on delivery'");
+  }
+  for (const col of ['rzp_order_id', 'rzp_payment_id', 'paid_at']) {
+    if (!(await hasColumn('orders', col))) await client.execute(`ALTER TABLE orders ADD COLUMN ${col} TEXT`);
+  }
 
   // Catalogue: seeded once, then managed from the admin panel.
   if ((await db.get('SELECT COUNT(*) AS n FROM products')).n === 0) {
@@ -489,6 +501,8 @@ export async function hydrateOrders(rows) {
       total: o.total,
       method: o.method,
       payment: o.payment,
+      paymentStatus: o.payment_status,
+      paidAt: o.paid_at,
     };
   });
 }
@@ -500,8 +514,8 @@ export class StockError extends Error {}
 
 const ORDER_SQL = `
   INSERT INTO orders (id, user_id, status, name, email, phone, address, city, state, zip, country, notes,
-                      method, payment, subtotal, discount, coupon_code, shipping, gst, total, demo, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+                      method, payment, subtotal, discount, coupon_code, shipping, gst, total, demo, created_at, payment_status)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 const ITEM_SQL = `
   INSERT INTO order_items (order_id, product_id, name, category, image, price, qty, color, material)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
@@ -533,6 +547,7 @@ function orderStatements(o) {
       o.total,
       o.demo ?? 0,
       o.created_at,
+      o.payment_status ?? (o.payment === 'Pay on delivery' ? 'cod' : 'unpaid'),
     ],
     ...o.items.map((it) => [ITEM_SQL, o.id, it.product_id, it.name, it.category, it.image, it.price, it.qty, it.color, it.material]),
     ['INSERT INTO order_events (order_id, status, note, created_at) VALUES (?, ?, NULL, ?)', o.id, o.status, o.created_at],

@@ -28,3 +28,15 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Optional: email through Resend (resend.com). Without a key, emails are skipped.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Optional: online payments through Razorpay. Without keys, UPI/Card orders are recorded unpaid.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

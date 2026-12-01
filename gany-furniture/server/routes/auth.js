@@ -4,6 +4,7 @@ import { batch, db } from '../db.js';
 import { asyncRouter } from '../http.js';
 import { publicUser, requireAuth, signToken } from '../auth.js';
 import { body, forgotSchema, loginSchema, resetSchema, signupSchema } from '../validate.js';
+import { mailEnabled, passwordResetEmail, sendMail, siteUrl } from '../mail.js';
 
 const router = asyncRouter();
 const RESET_TTL_MIN = 30;
@@ -49,8 +50,13 @@ router.post('/forgot', body(forgotSchema), async (req, res) => {
   if (!user) return res.json(reply);
 
   const link = await createResetLink(user.id);
-  // No email service is configured, so the link is logged for the operator and — in development only — returned.
-  console.log(`[auth] Password reset link for ${req.body.email}: ${link.url}`);
+  const url = `${siteUrl(req)}${link.url}`;
+  if (mailEnabled) {
+    await sendMail(passwordResetEmail(req.body.email, url, RESET_TTL_MIN));
+    return res.json({ ...reply, message: "If that email has an account, we've emailed a reset link. It expires in 30 minutes." });
+  }
+  // No email service yet: the link is logged for the operator and, in development only, returned to the browser.
+  console.log(`[auth] Password reset link for ${req.body.email}: ${url}`);
   res.json(process.env.NODE_ENV === 'production' ? reply : { ...reply, devResetUrl: link.url });
 });
 

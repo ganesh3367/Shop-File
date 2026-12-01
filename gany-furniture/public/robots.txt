@@ -1,8 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /account
-Disallow: /checkout
-Disallow: /print/
-Disallow: /reset-password
-Disallow: /api/

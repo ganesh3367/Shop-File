@@ -19,6 +19,7 @@ import {
 import { formatPrice, sized } from '../data/products';
 import { useCatalog } from '../context/CatalogContext';
 import { api } from '../lib/api';
+import { arrivalRange } from '../lib/delivery';
 import { ModelViewer3D, Reviews, Together } from '../components/ProductExtras';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
@@ -87,16 +88,30 @@ function ProductView({ product }) {
     setTimeout(() => setAdded(false), 1800);
   };
 
-  const checkPin = (e) => {
+  const [checking, setChecking] = useState(false);
+  const checkPin = async (e) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(pin)) return setEta({ ok: false, msg: 'Enter a valid 6-digit PIN code' });
-    const local = pin.startsWith('41');
-    const date = new Date(Date.now() + (local ? 3 : 7) * 864e5).toLocaleDateString('en-IN', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    });
-    setEta({ ok: true, msg: `${local ? 'Express delivery' : 'Standard delivery'} by ${date}` });
+    setChecking(true);
+    try {
+      const d = await api(`/delivery/${pin}`);
+      if (!d.serviceable) return setEta({ ok: false, msg: d.reason });
+      const fastest = d.methods.express ?? d.methods.air;
+      setEta({
+        ok: true,
+        msg: `${d.place ? `${d.place.area}, ${d.place.district}: ` : ''}arrives ${arrivalRange(d.methods.ground)}`,
+        detail: [
+          fastest && `${d.methods.express ? 'Express' : 'Air'} by ${arrivalRange({ from: fastest.to, to: fastest.to })}`,
+          d.cod ? 'Pay on delivery available' : 'Prepaid only for this area',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      });
+    } catch (err) {
+      setEta({ ok: false, msg: err.message });
+    } finally {
+      setChecking(false);
+    }
   };
 
   const share = async () => {
@@ -293,7 +308,9 @@ function ProductView({ product }) {
                 placeholder="Enter PIN code for delivery date"
                 inputMode="numeric"
               />
-              <button type="submit">Check</button>
+              <button type="submit" disabled={checking}>
+                {checking ? <span className="spinner" /> : 'Check'}
+              </button>
             </form>,
             <AnimatePresence key="eta">
               {eta && (
@@ -304,6 +321,7 @@ function ProductView({ product }) {
                   exit={{ opacity: 0, height: 0 }}
                 >
                   {eta.msg}
+                  {eta.detail && <small>{eta.detail}</small>}
                 </motion.p>
               )}
             </AnimatePresence>,

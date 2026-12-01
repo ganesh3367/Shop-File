@@ -10,6 +10,7 @@ import { PageHead } from './Dashboard';
 import { ReturnBadge } from './Returns';
 import { useAdmin } from './data';
 import { Empty, StatusBadge } from './ui';
+import { paymentLabel } from '../lib/orders';
 
 const SORTS = {
   newest: (a, b) => b.date.localeCompare(a.date),
@@ -65,7 +66,7 @@ export default function Orders() {
         o.customer.city,
         o.items.map((it) => `${it.qty}× ${it.name}`).join('; '),
         o.method,
-        o.payment,
+        paymentLabel(o),
         o.subtotal,
         o.shipping,
         o.gst,
@@ -136,7 +137,7 @@ export default function Orders() {
                     </td>
                     <td className="muted">{fmtDate(o.date)}</td>
                     <td>{o.items.reduce((s, it) => s + it.qty, 0)}</td>
-                    <td className="muted">{o.payment}</td>
+                    <td className={o.paymentStatus === 'awaiting' || o.paymentStatus === 'failed' ? 'warn-text' : 'muted'}>{paymentLabel(o)}</td>
                     <td>
                       <StatusBadge status={o.status} />
                     </td>
@@ -277,7 +278,7 @@ function OrderPanel({ order, onClose }) {
                 <dd>{formatPrice(order.gst)}</dd>
               </div>
               <div className="totals__grand">
-                <dt>Total · {order.payment}</dt>
+                <dt>Total · {paymentLabel(order)}</dt>
                 <dd>{formatPrice(order.total)}</dd>
               </div>
             </dl>

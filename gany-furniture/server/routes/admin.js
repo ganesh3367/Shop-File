@@ -32,6 +32,7 @@ import {
   statusSchema,
   stockSchema,
 } from '../validate.js';
+import { NOTIFY_STATUSES, orderStatusEmail, sendMail, siteUrl } from '../mail.js';
 import { makeSampleOrders } from '../sample.js';
 import { reviewFromRow } from './catalog.js';
 import { createResetLink } from './auth.js';
@@ -95,7 +96,12 @@ router.patch('/orders/:id/status', body(statusSchema), async (req, res) => {
       throw err;
     }
   }
-  res.json({ order: await getOrder(order.id) });
+  const updated = await getOrder(order.id);
+  // Let the customer know (not for sample orders, and not for orders that were never paid for).
+  if (order.status !== next && !order.demo && order.payment_status !== 'awaiting' && NOTIFY_STATUSES.includes(next)) {
+    sendMail(orderStatusEmail(updated, next, req.body.note, siteUrl(req)));
+  }
+  res.json({ order: updated });
 });
 
 /** Sample data for demos: flagged demo = 1 so it can be removed cleanly. Doesn't touch real stock. */

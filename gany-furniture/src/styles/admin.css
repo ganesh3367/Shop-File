@@ -1301,3 +1301,8 @@
 .analytics__note {
   margin-top: 16px;
 }
+/* An order that hasn't been paid for yet: don't ship it. */
+.warn-text {
+  color: #b7791f;
+  font-weight: 600;
+}

@@ -49,7 +49,22 @@ Free-plan behaviour: the service sleeps after about 15 minutes without visitors,
 
 Without Turso settings the server uses a local SQLite file (`DB_FILE`, default `data/gany.db`). That's how development works, and it also works on any host with a persistent disk. Static-only hosts (Netlify, Vercel static) can't run the API.
 
-No email service is used. Password reset links are shown on screen in development, and in production an admin creates one from the customer's profile and sends it to them.
+**3. Switch on email (optional, free)**
+
+1. Sign up at [resend.com](https://resend.com), add and verify your domain, and create an API key.
+2. In Render → Environment, set `RESEND_API_KEY` and `MAIL_FROM` (for example `Gany's Furniture <orders@yourdomain.com>`).
+
+Customers then get an order confirmation, emails when their order is shipped, delivered or cancelled, and working "Forgot password" links. New orders are also emailed to `SHOP_EMAIL` (or `ADMIN_EMAIL`). Without a key nothing is sent: reset links are shown on screen in development, and in production an admin creates one from the customer's profile.
+
+**4. Switch on online payments (optional)**
+
+1. Sign up at [razorpay.com](https://razorpay.com). Test mode works straight away; live mode needs KYC.
+2. Dashboard → Account & Settings → API keys: set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in Render.
+3. Dashboard → Webhooks → add `https://<your-site>/api/payments/razorpay/webhook` with the events `payment.captured` and `order.paid`, then set its secret as `RAZORPAY_WEBHOOK_SECRET`. This catches payments where the shopper closes the tab before returning to the site.
+
+UPI and Card orders then open Razorpay Checkout. Stock is held for 30 minutes while the shopper pays, and unpaid orders are cancelled automatically after that. The admin panel shows each order's payment state; refunds are made from the Razorpay dashboard. Without keys, UPI and Card orders are recorded as not collected.
+
+**Delivery coverage** (PIN code checks, delivery dates, where Pay on delivery is offered) is set in [`server/delivery.js`](server/delivery.js). Edit the zones there to match your courier.
 
 ## Architecture
 

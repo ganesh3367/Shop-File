@@ -1329,6 +1329,33 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.radio-card.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.radio-card.is-disabled:hover {
+  border-color: var(--line);
+}
+.radio-cards--row .radio-card small {
+  font-size: 11px;
+  line-height: 1.3;
+}
+.delivery-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--olive) 10%, transparent);
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.delivery-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--olive);
+}
 .review {
   padding: 20px;
   border-radius: var(--radius-sm);
@@ -2141,4 +2168,11 @@
 .notfound__code span {
   color: var(--accent);
   font-style: italic;
+}
+.pin__eta small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted);
 }

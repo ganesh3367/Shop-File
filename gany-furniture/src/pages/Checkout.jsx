@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Check, CreditCard, Lock, MapPin, Plane, Smartphone, Tag, Truck, Wallet, X, Zap } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { api } from '../lib/api';
+import { payWithRazorpay } from '../lib/razorpay';
+import { arrivalRange } from '../lib/delivery';
 import { FREE_SHIPPING_AT, formatPrice, sized } from '../data/products';
 import { Page, ease } from '../components/motion';
 
@@ -70,6 +72,35 @@ export default function Checkout() {
   const [codeInput, setCodeInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [checkingCode, setCheckingCode] = useState(false);
+  const [config, setConfig] = useState(null); // { payments: { keyId } | null }
+  const [delivery, setDelivery] = useState(null); // delivery rules for the entered PIN code
+  const [awaiting, setAwaiting] = useState(null); // an order placed but not yet paid for
+
+  useEffect(() => {
+    api('/config')
+      .then(setConfig)
+      .catch(() => {});
+  }, []);
+
+  // Look up the PIN code: delivery dates, coverage, Pay on delivery, and the city/state to fill in.
+  useEffect(() => {
+    if (!/^\d{6}$/.test(form.zip)) return setDelivery(null);
+    let live = true;
+    const t = setTimeout(() => {
+      api(`/delivery/${form.zip}`)
+        .then((d) => {
+          if (!live) return;
+          setDelivery(d);
+          if (d.place) setForm((f) => ({ ...f, city: d.place.district, state: d.place.state }));
+          setErrors((e) => ({ ...e, zip: d.serviceable ? undefined : d.reason }));
+        })
+        .catch(() => live && setDelivery(null));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [form.zip]);
 
   const items = lines.map((l) => ({ id: l.id, qty: l.qty, color: l.color, material: l.material }));
 
@@ -92,6 +123,17 @@ export default function Checkout() {
   const shipping = taxable >= FREE_SHIPPING_AT && method === 'ground' ? 0 : ship.price;
   const gst = Math.round(taxable * 0.18);
   const total = taxable + shipping + gst;
+
+  const methodAvailable = (id) => !delivery?.serviceable || !!delivery.methods[id];
+  const codBlocked = delivery?.serviceable && !delivery.cod ? `Not available for PIN ${delivery.pin}` : total > (delivery?.codLimit ?? 100000) ? 'For orders up to ₹1,00,000' : null;
+
+  // Keep choices valid when the PIN code or total changes.
+  useEffect(() => {
+    if (!methodAvailable(method)) setMethod('ground');
+  }, [delivery]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (payment === 'cod' && codBlocked) setPayment('upi');
+  }, [codBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyCode = async (e) => {
     e.preventDefault();
@@ -119,6 +161,7 @@ export default function Checkout() {
       const r = fn(form[k]);
       if (r !== true) e[k] = r;
     });
+    if (!e.zip && delivery && !delivery.serviceable) e.zip = delivery.reason;
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -133,7 +176,11 @@ export default function Checkout() {
     setPlacing(true);
     try {
       // The server re-prices everything from its own catalogue; we only send ids, variants and quantities.
-      const { order: saved } = await api('/orders', {
+      const {
+        order: saved,
+        payment: paymentInfo,
+        payWithinMinutes,
+      } = await api('/orders', {
         method: 'POST',
         token,
         body: {
@@ -145,15 +192,19 @@ export default function Checkout() {
           saveAddress: !!token && saveAddress,
         },
       });
-      setOrder({ id: saved.id, total: saved.total, items: saved.items.length, signedIn: !!token });
-      clearCart();
-      // Confirmation renders on the same route, so reset scroll ourselves.
-      if (window.__lenis) window.__lenis.scrollTo(0, { immediate: true });
-      else window.scrollTo(0, 0);
+      if (paymentInfo) {
+        // Online payment: the order holds the stock until the shopper pays (or the window runs out).
+        const pending = { order: saved, options: paymentInfo, minutes: payWithinMinutes };
+        setAwaiting(pending);
+        await collectPayment(pending);
+      } else {
+        finish(saved);
+      }
     } catch (err) {
       // Field errors from the server send the shopper back to the form with the message in place.
       const field = err.field?.startsWith('customer.') ? err.field.slice(9) : null;
-      if (err.field === 'coupon') {
+      if (err.field === 'method') go(1);
+      else if (err.field === 'coupon') {
         setCoupon(null);
         setCouponError(err.message);
       } else if (field) {
@@ -166,7 +217,65 @@ export default function Checkout() {
     }
   };
 
+  function finish(saved) {
+    setAwaiting(null);
+    setOrder({
+      id: saved.id,
+      total: saved.total,
+      items: saved.items.length,
+      signedIn: !!token,
+      paymentStatus: saved.paymentStatus,
+      payment: saved.payment,
+      emailed: !!config?.email,
+    });
+    clearCart();
+    // Confirmation renders on the same route, so reset scroll ourselves.
+    if (window.__lenis) window.__lenis.scrollTo(0, { immediate: true });
+    else window.scrollTo(0, 0);
+  }
+
+  /** Open Razorpay for an order, then confirm the payment with our server. */
+  async function collectPayment({ order: o, options }) {
+    try {
+      const result = await payWithRazorpay(
+        { ...options, name: form.name, email: form.email, phone: form.phone, description: `Order ${o.id}` },
+        { method: payment === 'cod' ? undefined : payment },
+      );
+      const { order: paid } = await api(`/orders/${o.id}/payment`, { method: 'POST', body: result });
+      finish(paid);
+    } catch (err) {
+      if (err.dismissed) toast('Payment not finished. Your order is held for a few minutes.');
+      else toast(err.message);
+    }
+  }
+
+  const retryPayment = async () => {
+    setPlacing(true);
+    try {
+      const { payment: options } = await api(`/orders/${awaiting.order.id}/pay-again`, { method: 'POST' });
+      await collectPayment({ ...awaiting, options });
+    } catch (err) {
+      toast(err.message);
+      setAwaiting(null);
+    } finally {
+      setPlacing(false);
+    }
+  };
+
   if (order) return <Confirmation order={order} />;
+  if (awaiting) {
+    return (
+      <AwaitingPayment
+        pending={awaiting}
+        busy={placing}
+        onPay={retryPayment}
+        onBack={() => {
+          setAwaiting(null);
+          go(2);
+        }}
+      />
+    );
+  }
 
   if (lines.length === 0) {
     return (
@@ -262,6 +371,16 @@ export default function Checkout() {
                       value={form.notes}
                       onChange={(v) => setForm((s) => ({ ...s, notes: v }))}
                     />
+                    {delivery?.serviceable && (
+                      <p className="delivery-note field--wide">
+                        <Truck size={15} />
+                        <span>
+                          {delivery.place ? `Delivering to ${delivery.place.area}, ${delivery.place.district}. ` : ''}
+                          Ground delivery arrives {arrivalRange(delivery.methods.ground)}
+                          {delivery.cod ? '' : ' · prepaid only'}
+                        </span>
+                      </p>
+                    )}
                     {token && !addresses.some((a) => a.address === form.address && a.zip === form.zip) && (
                       <label className="check field--wide">
                         <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
@@ -276,14 +395,18 @@ export default function Checkout() {
                     {METHODS.map((m) => {
                       const Icon = m.icon;
                       const free = m.id === 'ground' && taxable >= FREE_SHIPPING_AT;
+                      const eta = delivery?.serviceable ? delivery.methods[m.id] : null;
+                      const off = !methodAvailable(m.id);
                       return (
-                        <label key={m.id} className={`radio-card ${method === m.id ? 'is-active' : ''}`}>
-                          <input type="radio" name="method" checked={method === m.id} onChange={() => setMethod(m.id)} />
+                        <label key={m.id} className={`radio-card ${method === m.id ? 'is-active' : ''} ${off ? 'is-disabled' : ''}`}>
+                          <input type="radio" name="method" checked={method === m.id} disabled={off} onChange={() => setMethod(m.id)} />
                           {method === m.id && <motion.span layoutId="method-hl" className="radio-card__hl" />}
                           <Icon size={22} strokeWidth={1.5} />
                           <span>
                             <strong>{m.name}</strong>
-                            <small className="muted">{m.desc}</small>
+                            <small className="muted">
+                              {off ? `Not available for PIN ${delivery.pin}` : eta ? `Arrives ${arrivalRange(eta)}` : m.desc}
+                            </small>
                           </span>
                           <em>{m.price === 0 || free ? 'Free' : formatPrice(m.price)}</em>
                         </label>
@@ -297,12 +420,14 @@ export default function Checkout() {
                     <div className="radio-cards radio-cards--row">
                       {PAYMENTS.map((p) => {
                         const Icon = p.icon;
+                        const off = p.id === 'cod' && !!codBlocked;
                         return (
-                          <label key={p.id} className={`radio-card ${payment === p.id ? 'is-active' : ''}`}>
-                            <input type="radio" name="pay" checked={payment === p.id} onChange={() => setPayment(p.id)} />
+                          <label key={p.id} className={`radio-card ${payment === p.id ? 'is-active' : ''} ${off ? 'is-disabled' : ''}`}>
+                            <input type="radio" name="pay" checked={payment === p.id} disabled={off} onChange={() => setPayment(p.id)} />
                             {payment === p.id && <motion.span layoutId="pay-hl" className="radio-card__hl" />}
                             <Icon size={22} strokeWidth={1.5} />
                             <strong>{p.name}</strong>
+                            {off && <small className="muted">{codBlocked}</small>}
                           </label>
                         );
                       })}
@@ -315,11 +440,17 @@ export default function Checkout() {
                         {form.address}, {form.city}, {form.state} {form.zip}, {form.country}
                       </p>
                       <p className="muted small">
-                        {ship.name} shipping · {ship.desc}
+                        {ship.name} shipping ·{' '}
+                        {delivery?.serviceable && delivery.methods[method] ? `arrives ${arrivalRange(delivery.methods[method])}` : ship.desc}
                       </p>
                     </div>
                     <p className="muted small secure">
-                      <Lock size={14} /> This is a demo store. No real payment is taken.
+                      <Lock size={14} />{' '}
+                      {payment === 'cod'
+                        ? 'Pay by cash or UPI when your order arrives.'
+                        : config?.payments
+                          ? 'Secure payment by Razorpay: UPI, cards, netbanking and wallets.'
+                          : 'Online payments are not switched on yet. Your order is recorded and we will contact you to pay.'}
                     </p>
                   </div>
                 )}
@@ -338,6 +469,8 @@ export default function Checkout() {
                 <span className="spinner" />
               ) : step < 2 ? (
                 `Continue to ${STEPS[step + 1].toLowerCase()}`
+              ) : payment !== 'cod' && config?.payments ? (
+                `Pay ${formatPrice(total)}`
               ) : (
                 `Place order · ${formatPrice(total)}`
               )}
@@ -505,8 +638,21 @@ function Confirmation({ order }) {
           <p className="eyebrow">Order {order.id}</p>
           <h1 className="display">Thank you. Your new pieces are on their way.</h1>
           <p className="lead">
-            You paid <strong>{formatPrice(order.total)}</strong> for {order.items} {order.items === 1 ? 'item' : 'items'}. Our delivery team
-            will call you to book a time.{' '}
+            {order.paymentStatus === 'paid' ? (
+              <>
+                You paid <strong>{formatPrice(order.total)}</strong>
+              </>
+            ) : order.paymentStatus === 'cod' ? (
+              <>
+                You'll pay <strong>{formatPrice(order.total)}</strong> on delivery
+              </>
+            ) : (
+              <>
+                Your total is <strong>{formatPrice(order.total)}</strong>
+              </>
+            )}{' '}
+            for {order.items} {order.items === 1 ? 'item' : 'items'}.{order.emailed ? ' A confirmation is on its way to your inbox.' : ''} Our
+            delivery team will call you to book a time.{' '}
             {order.signedIn
               ? 'You can follow every step from your account.'
               : `Keep your order number (${order.id}) handy for any questions.`}
@@ -526,6 +672,29 @@ function Confirmation({ order }) {
             </Link>
           </div>
         </motion.div>
+      </div>
+    </Page>
+  );
+}
+
+function AwaitingPayment({ pending, busy, onPay, onBack }) {
+  const { order, minutes } = pending;
+  return (
+    <Page className="checkout" label="Complete your payment">
+      <div className="container empty empty--page">
+        <p className="eyebrow">Order {order.id}</p>
+        <h1 className="display">Almost there. Complete your payment.</h1>
+        <p className="muted">
+          Your pieces are held for you for {minutes ?? 30} minutes. Once you pay {formatPrice(order.total)}, we'll confirm the order by email.
+        </p>
+        <div className="confirm__ctas">
+          <button className="btn btn--accent" onClick={onPay} disabled={busy}>
+            {busy ? <span className="spinner" /> : `Pay ${formatPrice(order.total)}`}
+          </button>
+          <button className="btn btn--ghost" onClick={onBack} disabled={busy}>
+            Change payment method
+          </button>
+        </div>
       </div>
     </Page>
   );

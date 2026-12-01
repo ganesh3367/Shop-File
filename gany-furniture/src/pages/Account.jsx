@@ -23,6 +23,7 @@ import { useStore } from '../context/StoreContext';
 import { api } from '../lib/api';
 import { formatPrice, sized } from '../data/products';
 import { Page, ease } from '../components/motion';
+import { paymentLabel } from '../lib/orders';
 
 const fmt = (iso, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(iso).toLocaleDateString('en-IN', opts);
 const fmtTime = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -466,7 +467,7 @@ function TrackingView({ order, onChange }) {
               <dd>{formatPrice(order.gst)}</dd>
             </div>
             <div className="totals__grand">
-              <dt>Total · {order.payment}</dt>
+              <dt>Total · {paymentLabel(order)}</dt>
               <dd>{formatPrice(order.total)}</dd>
             </div>
           </dl>
