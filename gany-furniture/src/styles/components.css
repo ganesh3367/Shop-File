@@ -1091,8 +1091,18 @@
     border-color 0.3s,
     box-shadow 0.3s;
 }
+.field input:not([type='checkbox']):not([type='radio']),
+.field select {
+  height: 56px; /* text boxes, dropdowns and date pickers line up in a row */
+}
+.field select {
+  padding-top: 24px;
+  padding-bottom: 8px;
+  background-position: right 16px top 30px !important; /* level with the chosen value, under the label */
+}
 .field input:focus,
-.field textarea:focus {
+.field textarea:focus,
+.field select:focus {
   border-color: var(--ink);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 8%, transparent);
 }
@@ -1114,8 +1124,12 @@
 .field textarea:not(:placeholder-shown) + .field__label {
   transform: translateY(-10px) scale(0.78);
 }
+.field select:focus-visible {
+  outline: none;
+}
 .field.has-error input,
-.field.has-error textarea {
+.field.has-error textarea,
+.field.has-error select {
   border-color: #c0392b;
 }
 .field__error {

@@ -10,6 +10,7 @@
   --muted: #635c53; /* ≥ 4.5:1 on every light surface */
   --line: rgba(28, 26, 23, 0.12);
   --accent: #b5562f;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23635c53' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
   --accent-text: #9c4523; /* accent for small text: ≥ 4.5:1 on light surfaces */
   --accent-ink: #fff;
   --olive: #4b5240;
@@ -36,6 +37,7 @@
   --muted: #9c948a;
   --line: rgba(237, 232, 223, 0.12);
   --accent: #d9774c;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%239c948a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
   --accent-text: #d9774c;
   --accent-ink: #12110f;
   --olive: #9aa585;
@@ -107,6 +109,18 @@ textarea {
 }
 button {
   cursor: pointer;
+}
+/* Every dropdown gets the same chevron, drawn by us so it lines up with the text. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding-right: 38px !important;
+  background-image: var(--chevron) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 16px center !important;
+  background-size: 12px !important;
+  text-overflow: ellipsis;
 }
 button:disabled {
   cursor: not-allowed;
