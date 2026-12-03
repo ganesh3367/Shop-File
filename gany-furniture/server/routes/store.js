@@ -1,4 +1,4 @@
-import { StockError, addOrderEvent, db, getOrder, hydrateOrders, newOrderId, now, restock, saveOrder, withTx } from '../db.js';
+import { DEMO_ADMIN, StockError, addOrderEvent, db, getOrder, hydrateOrders, newOrderId, now, restock, saveOrder, withTx } from '../db.js';
 import { asyncRouter } from '../http.js';
 import { optionalAuth, requireAuth } from '../auth.js';
 import { notifyAdmins } from '../events.js';
@@ -23,7 +23,7 @@ const router = asyncRouter();
 
 /** What the storefront needs to know about how this server is set up. */
 router.get('/config', (_req, res) =>
-  res.json({ payments: paymentsEnabled ? { provider: 'razorpay', keyId: razorpayKeyId } : null, email: mailEnabled, ...publicSettings() }),
+  res.json({ payments: paymentsEnabled ? { provider: 'razorpay', keyId: razorpayKeyId } : null, email: mailEnabled, demoAdmin: DEMO_ADMIN, ...publicSettings() }),
 );
 
 /** Delivery dates, coverage and Pay-on-delivery availability for a PIN code. */

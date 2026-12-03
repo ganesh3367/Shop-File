@@ -361,16 +361,33 @@ export const jwtSecret = () => {
   return SECRET;
 };
 
-/** Make sure at least one admin account exists. */
+/**
+ * A shared demo admin login, shown on the admin sign-in page so others can look around.
+ * On by default; set DEMO_ADMIN=off in the environment to remove it.
+ */
+export const DEMO_ADMIN = process.env.DEMO_ADMIN === 'off' ? null : { email: 'admin@ganys.in', password: 'gany@admin' };
+
+/** Make sure at least one admin account exists, and that the demo login works when it's on. */
 async function ensureAdmin() {
-  if (await db.get("SELECT id FROM users WHERE role = 'admin' LIMIT 1")) return;
-  let email = process.env.ADMIN_EMAIL;
-  let password = process.env.ADMIN_PASSWORD;
+  if (DEMO_ADMIN) {
+    const hash = bcrypt.hashSync(DEMO_ADMIN.password, 10);
+    const existing = await db.get('SELECT id FROM users WHERE email = ?', DEMO_ADMIN.email);
+    if (existing) await db.run("UPDATE users SET password_hash = ?, role = 'admin' WHERE id = ?", hash, existing.id);
+    else await db.run("INSERT INTO users (name, email, password_hash, role) VALUES ('Demo admin', ?, ?, 'admin')", DEMO_ADMIN.email, hash);
+  } else {
+    // Demo login switched off: take away its admin rights.
+    await db.run("UPDATE users SET role = 'customer' WHERE email = 'admin@ganys.in' AND role = 'admin' AND email <> ?", process.env.ADMIN_EMAIL ?? '');
+  }
+  if (await db.get("SELECT id FROM users WHERE role = 'admin' AND email <> 'admin@ganys.in' LIMIT 1")) return;
+  const email = process.env.ADMIN_EMAIL;
+  const password = process.env.ADMIN_PASSWORD;
   if (!email || !password) {
-    if (process.env.NODE_ENV === 'production') throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be set to create the first admin');
-    email = 'admin@ganys.in';
-    password = 'gany@admin';
-    console.warn(`[setup] Created development admin ${email} / ${password}. Set ADMIN_EMAIL and ADMIN_PASSWORD for real use.`);
+    if (DEMO_ADMIN) return; // the demo admin is enough
+    throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be set to create the first admin');
+  }
+  if (await db.get('SELECT id FROM users WHERE email = ?', email)) {
+    await db.run("UPDATE users SET role = 'admin' WHERE email = ?", email);
+    return;
   }
   await db.run(
     "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'admin')",

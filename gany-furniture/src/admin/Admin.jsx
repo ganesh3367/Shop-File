@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { api, adminToken } from '../lib/api';
+import { useSiteConfig } from '../lib/siteConfig';
 import { AdminDataProvider, useAdmin } from './data';
 import Dashboard from './Dashboard';
 import Orders from './Orders';
@@ -56,6 +57,7 @@ export default function Admin() {
 
 function AdminLogin({ onSuccess }) {
   const [form, setForm] = useState({ email: '', password: '' });
+  const { demoAdmin: demo } = useSiteConfig();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(0);
@@ -106,9 +108,12 @@ function AdminLogin({ onSuccess }) {
         <button className="btn btn--dark btn--block" disabled={busy}>
           {busy ? <span className="spinner" /> : 'Enter dashboard'}
         </button>
-        {import.meta.env.DEV && (
+        {demo && (
           <p className="muted small center">
-            Dev admin: <code>admin@ganys.in</code> / <code>gany@admin</code>
+            Demo login: <code>{demo.email}</code> / <code>{demo.password}</code>{' '}
+            <button type="button" className="link-btn" onClick={() => setForm({ email: demo.email, password: demo.password })}>
+              Fill in
+            </button>
           </p>
         )}
       </motion.form>
