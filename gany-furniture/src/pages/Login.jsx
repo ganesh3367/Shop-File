@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { Page, ease } from '../components/motion';
 
@@ -175,6 +175,15 @@ export default function Login() {
                 )}
               </p>
             </form>
+
+            {mode === 'login' && (
+              <div className="auth__admin">
+                <span className="auth__or">Shop staff?</span>
+                <Link to="/admin" className="btn btn--ghost btn--block">
+                  <ShieldCheck size={17} /> Log in as admin
+                </Link>
+              </div>
+            )}
           </motion.div>
         </div>
       </div>

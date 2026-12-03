@@ -2185,3 +2185,24 @@
   color: var(--ink);
   font-size: 14px;
 }
+
+/* "Log in as admin" under the customer login */
+.auth__admin {
+  margin-top: 28px;
+  display: grid;
+  gap: 14px;
+}
+.auth__or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.auth__or::before,
+.auth__or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
