@@ -151,7 +151,7 @@ export default function Dashboard() {
                 <tr>
                   <th>Order</th>
                   <th>Customer</th>
-                  <th>Date</th>
+                  <th className="hide-sm">Date</th>
                   <th>Status</th>
                   <th className="num">Total</th>
                 </tr>
@@ -159,13 +159,13 @@ export default function Dashboard() {
               <tbody>
                 {orders.slice(0, 9).map((o) => (
                   <tr key={o.id}>
-                    <td>
+                    <td className="nowrap">
                       <Link to={`/admin/orders/${o.id}`} className="table__link">
                         {o.id}
                       </Link>
                     </td>
                     <td>{o.customer.name}</td>
-                    <td className="muted">{fmtDate(o.date)}</td>
+                    <td className="muted nowrap hide-sm">{fmtDate(o.date)}</td>
                     <td>
                       <StatusBadge status={o.status} />
                     </td>

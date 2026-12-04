@@ -277,7 +277,7 @@ function OrderPanel({ order, onClose }) {
               className="btn btn--ghost btn--sm"
               title="Invoice (PDF)"
             >
-              <FileText size={15} /> Invoice
+              <FileText size={15} /> <span className="btn-label">Invoice</span>
             </a>
             <a
               href={`/print/slip/${order.id}?admin=1`}
@@ -286,7 +286,7 @@ function OrderPanel({ order, onClose }) {
               className="btn btn--ghost btn--sm"
               title="Packing slip"
             >
-              <PackageCheck size={15} /> Slip
+              <PackageCheck size={15} /> <span className="btn-label">Slip</span>
             </a>
             <button className="icon-btn" onClick={onClose} aria-label="Close">
               <X size={20} />

@@ -121,7 +121,7 @@ export default function Returns() {
           <Reveal className="card-soft card-soft--accent">
             <h3>Need help with a return?</h3>
             <p>
-              📧 support@ganysfurniture.com · 📞 +91 83297 93246
+              <a href="mailto:support@ganysfurniture.com">support@ganysfurniture.com</a> · <a href="tel:+918329793246">+91 83297 93246</a>
               <br />
               Thank you for choosing Gany's Furniture. We want shopping with us to be easy.
             </p>

@@ -1359,3 +1359,57 @@ a.announce__msg:hover span {
 .announce__close:hover {
   background: color-mix(in srgb, var(--accent-ink) 18%, transparent);
 }
+
+/* ---------- Small-screen polish ---------- */
+/* Icons inside buttons never get squeezed to a dot. */
+.btn svg,
+.icon-btn svg {
+  flex-shrink: 0;
+}
+/* Long floating labels stay on one line instead of spilling out of the box. */
+.field__label {
+  max-width: calc(100% - 34px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Toggle groups stay on one row and scroll sideways if they ever run out of room. */
+.segmented {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.segmented::-webkit-scrollbar {
+  display: none;
+}
+.segmented button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.segmented--full button {
+  flex-shrink: 1;
+}
+.card-soft.card-soft--accent p {
+  color: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+.card-soft.card-soft--accent p a {
+  color: var(--bg);
+}
+@media (max-width: 600px) {
+  /* Product cards: there's no hover on phones, so show just the Add button, fully. */
+  .card__actions {
+    transform: none;
+    left: 10px;
+    right: auto;
+    bottom: 10px;
+  }
+  .card__actions button:first-child {
+    display: none;
+  }
+  .card__actions button {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 12px;
+  }
+}

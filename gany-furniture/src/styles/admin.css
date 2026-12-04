@@ -1632,3 +1632,36 @@
 .cell-id {
   white-space: nowrap;
 }
+
+/* ---------- Small-screen polish ---------- */
+.table .nowrap,
+.table td.nowrap {
+  white-space: nowrap;
+}
+.chart__bar .segmented {
+  flex-shrink: 0;
+}
+@media (max-width: 560px) {
+  .table .hide-sm {
+    display: none;
+  }
+  /* Order panel: icon-only Invoice/Slip buttons so the header fits on one line. */
+  .order-panel .drawer__head {
+    gap: 10px;
+    padding: 18px 16px 12px;
+  }
+  .order-panel .drawer__head .btn--sm {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+  .order-panel .btn-label {
+    display: none;
+  }
+  .order-panel .drawer__body {
+    padding-inline: 16px;
+  }
+  .edit-grid {
+    grid-template-columns: 1fr;
+  }
+}

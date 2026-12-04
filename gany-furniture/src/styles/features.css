@@ -903,3 +903,37 @@
   flex: 1;
   min-width: 200px;
 }
+
+/* ---------- Small-screen polish ---------- */
+.coupon-form .btn {
+  height: 40px;
+}
+@media (max-width: 600px) {
+  /* "Pairs well with": a tidy two-column grid instead of a ragged row with plus signs. */
+  .together__row {
+    padding: 16px;
+    gap: 20px;
+  }
+  .together__items {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 12px;
+  }
+  .together__plus {
+    display: none;
+  }
+  .together__item {
+    width: 100%;
+  }
+  .together__buy {
+    min-width: 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .together__buy .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}

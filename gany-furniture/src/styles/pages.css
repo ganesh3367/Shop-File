@@ -2206,3 +2206,10 @@
   height: 1px;
   background: var(--line);
 }
+
+@media (max-width: 600px) {
+  /* Gallery thumbnails are too small for a caption on phones. */
+  .pdp__thumb span {
+    display: none;
+  }
+}
